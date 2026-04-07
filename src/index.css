@@ -1,0 +1,37 @@
+/* RESET */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* FULL SCREEN FIX */
+html, body, #root {
+  height: 100%;
+  width: 100%;
+}
+
+/* REMOVE CENTERED CONTAINER (THIS WAS BREAKING FULL WIDTH) */
+#root {
+  margin: 0;
+  max-width: none;
+  width: 100%;
+}
+
+/* PREVENT LIGHT/DARK AUTO OVERRIDE (IMPORTANT) */
+:root {
+  color-scheme: light;
+}
+
+/* BODY BASE */
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0f172a; /* match your app shell */
+  overflow-x: hidden;
+}
+
+/* OPTIONAL: smoother rendering */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
