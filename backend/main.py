@@ -1,5 +1,4 @@
 from typing import Annotated, Dict, List, Optional
-
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -7,6 +6,24 @@ import yfinance as yf
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from statsmodels.tsa.stattools import coint
+
+from backend.pairs_trading.config import (
+    DEFAULT_CORR_THRESHOLD,
+    DEFAULT_COST_BP,
+    DEFAULT_ENTRY_Z,
+    DEFAULT_HALF_LIFE_MAX,
+    DEFAULT_HALF_LIFE_MIN,
+    DEFAULT_INIT_CAPITAL,
+    DEFAULT_MAX_PAIRS,
+    DEFAULT_MIN_AVG_VOLUME,
+    DEFAULT_PVALUE_THRESHOLD,
+    DEFAULT_SLIPPAGE_BP,
+    DEFAULT_STEP_WINDOW,
+    DEFAULT_STOP_Z,
+    DEFAULT_TEST_WINDOW,
+    DEFAULT_TRAIN_WINDOW,
+)
+from backend.pairs_trading.validation import WalkForwardParams, run_walk_forward
 
 app = FastAPI()
 
@@ -365,3 +382,68 @@ def analyze(
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Analysis failed: {exc}") from exc
+
+
+@app.get("/walk-forward")
+def walk_forward(
+    tickers: Annotated[str, Query(min_length=3)],
+    start_date: Annotated[str, Query()] = "2020-01-01",
+    end_date: Annotated[str, Query()] = "2025-01-01",
+    train_window: Annotated[int, Query(ge=60)] = DEFAULT_TRAIN_WINDOW,
+    test_window: Annotated[int, Query(ge=20)] = DEFAULT_TEST_WINDOW,
+    step_window: Annotated[int, Query(ge=20)] = DEFAULT_STEP_WINDOW,
+    corr_threshold: Annotated[float, Query(ge=-1.0, le=1.0)] = DEFAULT_CORR_THRESHOLD,
+    pvalue_threshold: Annotated[float, Query(gt=0.0, le=1.0)] = DEFAULT_PVALUE_THRESHOLD,
+    half_life_min: Annotated[float, Query(gt=0.0)] = DEFAULT_HALF_LIFE_MIN,
+    half_life_max: Annotated[float, Query(gt=0.0)] = DEFAULT_HALF_LIFE_MAX,
+    min_avg_volume: Annotated[float, Query(ge=0.0)] = DEFAULT_MIN_AVG_VOLUME,
+    init_capital: Annotated[float, Query(gt=0.0)] = DEFAULT_INIT_CAPITAL,
+    cost_bp: Annotated[float, Query(ge=0.0)] = DEFAULT_COST_BP,
+    slippage_bp: Annotated[float, Query(ge=0.0)] = DEFAULT_SLIPPAGE_BP,
+    max_pairs: Annotated[int, Query(ge=1, le=20)] = DEFAULT_MAX_PAIRS,
+    hedge_method: Annotated[str, Query()] = "ols",
+    allocation_mode: Annotated[str, Query()] = "equal",
+    entry_z: Annotated[float, Query(gt=0.0)] = DEFAULT_ENTRY_Z,
+    exit_z: Annotated[float, Query(ge=0.0)] = DEFAULT_EXIT_THRESHOLD,
+    stop_z: Annotated[float, Query(gt=0.0)] = DEFAULT_STOP_Z,
+    optimize_thresholds: Annotated[bool, Query()] = True,
+):
+    parsed_tickers = [part.strip().upper() for part in tickers.split(",") if part.strip()]
+    if len(parsed_tickers) < 2:
+        raise HTTPException(status_code=400, detail="Provide at least two comma-separated tickers.")
+    if exit_z >= entry_z:
+        raise HTTPException(status_code=400, detail="exit_z must be smaller than entry_z.")
+    if half_life_max <= half_life_min:
+        raise HTTPException(status_code=400, detail="half_life_max must be larger than half_life_min.")
+
+    params = WalkForwardParams(
+        tickers=parsed_tickers,
+        start_date=start_date,
+        end_date=end_date,
+        train_window=train_window,
+        test_window=test_window,
+        step_window=step_window,
+        corr_threshold=corr_threshold,
+        pvalue_threshold=pvalue_threshold,
+        half_life_min=half_life_min,
+        half_life_max=half_life_max,
+        min_avg_volume=min_avg_volume,
+        init_capital=init_capital,
+        cost_bp=cost_bp,
+        slippage_bp=slippage_bp,
+        max_pairs=max_pairs,
+        hedge_method=hedge_method,
+        allocation_mode=allocation_mode,
+        entry_z=entry_z,
+        exit_z=exit_z,
+        stop_z=stop_z,
+        optimize_thresholds=optimize_thresholds,
+    )
+
+    try:
+        result = run_walk_forward(params)
+        return {"success": True, "error": None, **result}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Walk-forward failed: {exc}") from exc
